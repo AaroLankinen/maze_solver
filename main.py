@@ -221,11 +221,73 @@ class Maze:
             for cell in row:
                 cell.draw()
 
+    def solve_dfs(self):
+        """Solve the maze using recursive depth-first search from (0,0) to (rows-1,cols-1).
+        Draws the path as it explores and keeps the successful path visible.
+        Returns True if a path to the exit was found.
+        """
+        # reset visited flags and any previous move drawings
+        for row in self.__cells:
+            for cell in row:
+                cell.visited = False
+                cell.clear_move()
+
+        def _dfs_r(i, j):
+            cell = self.__cells[i][j]
+            cell.visited = True
+
+            # If we've reached the exit, success
+            if i == self.__rows - 1 and j == self.__cols - 1:
+                return True
+
+            # Determine available neighbours (no wall between)
+            neighbours = []
+            if j > 0 and not cell.has_left_wall:
+                neighbours.append((i, j - 1))
+            if j < self.__cols - 1 and not cell.has_right_wall:
+                neighbours.append((i, j + 1))
+            if i > 0 and not cell.has_top_wall:
+                neighbours.append((i - 1, j))
+            if i < self.__rows - 1 and not cell.has_bottom_wall:
+                neighbours.append((i + 1, j))
+
+            for ni, nj in neighbours:
+                neighbour = self.__cells[ni][nj]
+                if neighbour.visited:
+                    continue
+
+                # draw move from current cell to neighbour
+                cell.draw_move(neighbour, undo=False)
+                # ensure the UI updates so the move is visible
+                try:
+                    self.__window.update_idletasks()
+                    self.__window.update()
+                except Exception:
+                    pass
+
+                if _dfs_r(ni, nj):
+                    return True
+
+                # backtrack: remove the move drawing and continue
+                cell.clear_move()
+                try:
+                    self.__window.update_idletasks()
+                    self.__window.update()
+                except Exception:
+                    pass
+
+            return False
+
+        return _dfs_r(0, 0)
+
 if __name__ == "__main__":
     window = Window(800,600)
     maze = Maze(window, 10, 10, 50)
 
     # Explicitly draw cells initially. They now manage their own canvas items.
     maze.draw()
+
+    # Solve the generated maze using recursive DFS and display the path
+    maze.solve_dfs()
 
     window.wait_for_close()
