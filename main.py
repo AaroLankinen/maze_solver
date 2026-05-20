@@ -1,29 +1,69 @@
-from tkinter import Tk, BOTH, Canvas
+import tkinter as tk
+from tkinter import Tk, BOTH, Canvas, DISABLED, NORMAL
 import random
+import time
 
 class Window(Tk):
     def __init__(self, width, height):
         super().__init__()
         self.title("Maze Solver")
         self.geometry(f"{width}x{height}")
-        self.resizable(False, False)
-        self.canvas = Canvas(self, width=width, height=height, bg="white")
+        self.resizable(True, True) # Allow resizing for better layout management
+
+        # Frame for controls
+        self.control_frame = tk.Frame(self)
+        self.control_frame.pack(side=tk.TOP, fill=tk.X, pady=5)
+
+        # Maze size input
+        tk.Label(self.control_frame, text="Rows:").pack(side=tk.LEFT, padx=5)
+        self.row_entry = tk.Entry(self.control_frame, width=5)
+        self.row_entry.insert(0, "10") # Default value
+        self.row_entry.pack(side=tk.LEFT, padx=5)
+
+        tk.Label(self.control_frame, text="Cols:").pack(side=tk.LEFT, padx=5)
+        self.col_entry = tk.Entry(self.control_frame, width=5)
+        self.col_entry.insert(0, "10") # Default value
+        self.col_entry.pack(side=tk.LEFT, padx=5)
+
+        # Buttons
+        self.generate_button = tk.Button(self.control_frame, text="Generate Maze", command=self._generate_maze_button_click)
+        self.generate_button.pack(side=tk.LEFT, padx=10)
+
+        self.solve_button = tk.Button(self.control_frame, text="Solve Maze", command=self._solve_maze_button_click, state=DISABLED)
+        self.solve_button.pack(side=tk.LEFT, padx=10)
+
+        # Message label
+        self.message_label = tk.Label(self.control_frame, text="")
+        self.message_label.pack(side=tk.LEFT, padx=10)
+
+        # Canvas for drawing the maze
+        # Initial canvas height is a guess, it will adjust dynamically
+        self.canvas = Canvas(self, width=width, height=height - 50, bg="white")
         self.canvas.pack(fill=BOTH, expand=True)
-        self.running = False # Renamed from self.state for clarity
-        self.protocol("WM_DELETE_WINDOW", self.close) # Bind close button
+        self.running = False
+        self.protocol("WM_DELETE_WINDOW", self.close)
+
+        self.maze = None
+        self.cell_size = 50 # Fixed cell size for now
+
+    def _update_canvas_size(self):
+        # Dynamically adjust canvas height based on control_frame's actual height
+        self.update_idletasks() # Ensure widgets are rendered to get correct height
+        control_frame_height = self.control_frame.winfo_height()
+        self.canvas.config(height=self.winfo_height() - control_frame_height - 10)
+
 
     def redraw(self):
-        # With selective drawing, this method is no longer needed for continuous updates.
-        # Individual cells are responsible for drawing/updating themselves.
-        # It could be used for a full reset if necessary, but is empty for this model.
         pass
 
     def wait_for_close(self):
         self.running = True
         while self.running:
-            # Updates to the canvas are now triggered directly by Cell methods.
-            self.update_idletasks()
-            self.update()
+            try:
+                self.update_idletasks()
+                self.update()
+            except tk.TclError: # Handle window closing during update
+                break
 
     def close(self):
         self.running = False
@@ -43,6 +83,54 @@ class Window(Tk):
         if item_id is not None:
             self.canvas.delete(item_id)
 
+    def _generate_maze_button_click(self):
+        try:
+            rows = int(self.row_entry.get())
+            cols = int(self.col_entry.get())
+            if not (1 <= rows <= 20 and 1 <= cols <= 20): # Limit maze size for performance/display
+                self.message_label.config(text="Rows and Cols must be between 1 and 20", fg="red")
+                return
+        except ValueError:
+            self.message_label.config(text="Invalid input for rows or columns", fg="red")
+            return
+
+        self.message_label.config(text="Generating maze...", fg="blue")
+        self.canvas.delete("all") # Clear previous maze
+        self.solve_button.config(state=DISABLED)
+        self.generate_button.config(state=DISABLED)
+        self._update_canvas_size() # Adjust canvas size before drawing
+        self.update_idletasks()
+        self.update()
+
+        self.maze = Maze(self, self.cell_size)
+        self.maze.generate_maze(rows, cols)
+        self.message_label.config(text="Maze generated!", fg="green")
+        self.solve_button.config(state=NORMAL)
+        self.generate_button.config(state=NORMAL)
+        self.update_idletasks()
+        self.update()
+
+    def _solve_maze_button_click(self):
+        if self.maze is None:
+            self.message_label.config(text="Generate a maze first!", fg="red")
+            return
+
+        self.message_label.config(text="Solving maze...", fg="blue")
+        self.solve_button.config(state=DISABLED)
+        self.generate_button.config(state=DISABLED)
+        self.update_idletasks()
+        self.update()
+
+        if self.maze.solve_dfs():
+            self.message_label.config(text="Maze solved!", fg="green")
+        else:
+            self.message_label.config(text="No solution found!", fg="red")
+        
+        self.solve_button.config(state=NORMAL)
+        self.generate_button.config(state=NORMAL)
+        self.update_idletasks()
+        self.update()
+
 class Point:
     def __init__(self, x, y):
         self.x = x
@@ -53,8 +141,7 @@ class Line:
         self.start = start
         self.end = end
 
-    # The Line class is less critical with this approach as Cells directly manage canvas items.
-    # Its draw method is no longer directly called by Cell.
+    # The Line class is less critical with this approach as Cells directly manage canvas items. Its draw method is no longer directly called by Cell.
     def draw(self, window_canvas):
         window_canvas.create_line(self.start.x, self.start.y, self.end.x, self.end.y)
 
@@ -65,7 +152,7 @@ class Cell:
         self.has_top_wall = True
         self.has_bottom_wall = True
         self.__size = size
-        self.__window = window
+        self.__window = window # Reference to the Window instance
         self._move_line_id = None
         
         # Store canvas item IDs for each wall
@@ -79,7 +166,7 @@ class Cell:
         self.__y = y
         self.__col = col # Store grid column
         self.__row = row # Store grid row
-        self.visited = False # New attribute for maze generation
+        self.visited = False
 
     def draw(self):
         x1 = self.__x
@@ -88,7 +175,6 @@ class Cell:
         y2 = self.__y + self.__size
 
         wall_color = "black"
-        bg_color = "white" # Used to "erase" walls if not deleting
 
         # Left wall
         if self.has_left_wall:
@@ -99,7 +185,6 @@ class Cell:
         else:
             if self._wall_item_ids["left"] is not None:
                 self.__window.delete_item_on_canvas(self._wall_item_ids["left"])
-                self._wall_item_ids["left"] = None
 
         # Right wall
         if self.has_right_wall:
@@ -110,7 +195,6 @@ class Cell:
         else:
             if self._wall_item_ids["right"] is not None:
                 self.__window.delete_item_on_canvas(self._wall_item_ids["right"])
-                self._wall_item_ids["right"] = None
 
         # Top wall
         if self.has_top_wall:
@@ -121,7 +205,6 @@ class Cell:
         else:
             if self._wall_item_ids["top"] is not None:
                 self.__window.delete_item_on_canvas(self._wall_item_ids["top"])
-                self._wall_item_ids["top"] = None
 
         # Bottom wall
         if self.has_bottom_wall:
@@ -132,8 +215,6 @@ class Cell:
         else:
             if self._wall_item_ids["bottom"] is not None:
                 self.__window.delete_item_on_canvas(self._wall_item_ids["bottom"])
-                self._wall_item_ids["bottom"] = None
-
     
 
     def draw_move(self, to_cell, undo=False):
@@ -142,7 +223,7 @@ class Cell:
         x2 = to_cell.__x + to_cell.__size // 2
         y2 = to_cell.__y + to_cell.__size // 2
 
-        move_color = "red" if not undo else "gray"
+        move_color = "red" if not undo else "lightgray"
 
         if self._move_line_id is None:
             self._move_line_id = self.__window.create_line_on_canvas(
@@ -159,15 +240,31 @@ class Cell:
             self.__window.delete_item_on_canvas(self._move_line_id)
             self._move_line_id = None
 
+
 class Maze:
-    def __init__(self, window, rows, cols, cell_size, seed=None):
+    def __init__(self, window, cell_size, seed=None):
         self.__window = window
+        self.__cell_size = cell_size
+        self.__seed = seed
+        self.__cells = []
+        self.__rows = 0
+        self.__cols = 0
+
+    def generate_maze(self, rows, cols):
         self.__rows = rows
         self.__cols = cols
-        self.__cell_size = cell_size
-        if seed is not None:
-            random.seed(seed)
-        self.__cells = [[Cell(window, col * cell_size, row * cell_size, cell_size, col, row) for col in range(cols)] for row in range(rows)]
+        if self.__seed is not None:
+            random.seed(self.__seed)
+        self.__cells = [[Cell(self.__window, col * self.__cell_size, row * self.__cell_size, self.__cell_size, col, row) for col in range(cols)] for row in range(rows)]
+        
+        # Draw initial grid (all walls)
+        for row_idx in range(self.__rows):
+            for col_idx in range(self.__cols):
+                self.__cells[row_idx][col_idx].draw()
+        self.__window.update_idletasks()
+        self.__window.update()
+        time.sleep(0.1) # Small delay to show initial grid
+
         self._break_entrance_and_exit()
         self._break_walls_r(0, 0)
         self._reset_cells_visited()
@@ -175,8 +272,15 @@ class Maze:
     def _break_entrance_and_exit(self):
         self.__cells[0][0].has_top_wall = False
         self.__cells[0][0].draw()
+        self.__window.update_idletasks()
+        self.__window.update()
+        time.sleep(0.05)
+
         self.__cells[self.__rows - 1][self.__cols - 1].has_bottom_wall = False
         self.__cells[self.__rows - 1][self.__cols - 1].draw()
+        self.__window.update_idletasks()
+        self.__window.update()
+        time.sleep(0.05)
 
     def _break_walls_r(self, i, j):
         self.__cells[i][j].visited = True
@@ -190,6 +294,16 @@ class Maze:
                 to_visit.append((i - 1, j, "up"))
             if i < self.__rows - 1 and not self.__cells[i + 1][j].visited:
                 to_visit.append((i + 1, j, "down"))
+
+            # Animate current cell being visited
+            center_x = self.__cells[i][j]._Cell__x + self.__cell_size // 2
+            center_y = self.__cells[i][j]._Cell__y + self.__cell_size // 2
+            visited_marker = self.__window.canvas.create_oval(
+                center_x - 5, center_y - 5, center_x + 5, center_y + 5, fill="blue", outline="blue"
+            )
+            self.__window.update_idletasks()
+            self.__window.update()
+            time.sleep(0.01) # Short delay for cell visit animation
 
             if not to_visit:
                 self.__cells[i][j].draw()
@@ -210,17 +324,27 @@ class Maze:
                 self.__cells[next_i][next_j].has_top_wall = False
 
             self._break_walls_r(next_i, next_j)
+            
+            # Remove visited marker after all paths from this cell are explored
+            self.__window.canvas.delete(visited_marker)
+            self.__window.update_idletasks()
+            self.__window.update()
 
     def _reset_cells_visited(self):
         for row in self.__cells:
             for cell in row:
                 cell.visited = False
+                # Clear any temporary markers from generation
+                center_x = cell._Cell__x + self.__cell_size // 2
+                center_y = cell._Cell__y + self.__cell_size // 2
+                # Assuming visited markers are small ovals, delete them
+                self.__window.canvas.delete(
+                    self.__window.canvas.find_overlapping(center_x - 5, center_y - 5, center_x + 5, center_y + 5)
+                )
 
     def draw(self):
-        for row in self.__cells:
-            for cell in row:
-                cell.draw()
-
+        # Initial drawing is handled by generate_maze now
+        pass
     def solve_dfs(self):
         """Solve the maze using recursive depth-first search from (0,0) to (rows-1,cols-1).
         Draws the path as it explores and keeps the successful path visible.
@@ -262,32 +386,25 @@ class Maze:
                 try:
                     self.__window.update_idletasks()
                     self.__window.update()
-                except Exception:
-                    pass
+                    time.sleep(0.03) # Small delay for solving animation
+                except tk.TclError:
+                    return False
 
                 if _dfs_r(ni, nj):
                     return True
 
                 # backtrack: remove the move drawing and continue
-                cell.clear_move()
+                cell.draw_move(neighbour, undo=True)
                 try:
                     self.__window.update_idletasks()
                     self.__window.update()
-                except Exception:
-                    pass
-
+                    time.sleep(0.01) # Small delay for backtracking animation
+                except tk.TclError:
+                    return False
             return False
 
         return _dfs_r(0, 0)
 
 if __name__ == "__main__":
-    window = Window(800,600)
-    maze = Maze(window, 10, 10, 50)
-
-    # Explicitly draw cells initially. They now manage their own canvas items.
-    maze.draw()
-
-    # Solve the generated maze using recursive DFS and display the path
-    maze.solve_dfs()
-
-    window.wait_for_close()
+    window = Window(800, 600)
+    window.mainloop()
