@@ -1,4 +1,5 @@
 from tkinter import Tk, BOTH, Canvas
+import random
 
 class Window(Tk):
     def __init__(self, width, height):
@@ -9,10 +10,7 @@ class Window(Tk):
         self.canvas = Canvas(self, width=width, height=height, bg="white")
         self.canvas.pack(fill=BOTH, expand=True)
         self.running = False # Renamed from self.state for clarity
-        # Bind the close button (X) to our close method to ensure the loop terminates
-        self.protocol("WM_DELETE_WINDOW", self.close)
-        # self.drawn_cells and self.drawn_moves are no longer needed
-        # as cells will manage their own canvas items directly.
+        self.protocol("WM_DELETE_WINDOW", self.close) # Bind close button
 
     def redraw(self):
         # With selective drawing, this method is no longer needed for continuous updates.
@@ -61,15 +59,14 @@ class Line:
         window_canvas.create_line(self.start.x, self.start.y, self.end.x, self.end.y)
 
 class Cell:
-    def __init__(self, window, x, y, size):
+    def __init__(self, window, x, y, size, col, row): # Added col, row
         self.has_left_wall = True
         self.has_right_wall = True
         self.has_top_wall = True
         self.has_bottom_wall = True
-        self.__x = x
-        self.__y = y
         self.__size = size
         self.__window = window
+        self._move_line_id = None
         
         # Store canvas item IDs for each wall
         self._wall_item_ids = {
@@ -78,7 +75,11 @@ class Cell:
             "top": None,
             "bottom": None
         }
-        self._move_line_id = None # Store canvas item ID for the move line
+        self.__x = x
+        self.__y = y
+        self.__col = col # Store grid column
+        self.__row = row # Store grid row
+        self.visited = False # New attribute for maze generation
 
     def draw(self):
         x1 = self.__x
@@ -133,6 +134,8 @@ class Cell:
                 self.__window.delete_item_on_canvas(self._wall_item_ids["bottom"])
                 self._wall_item_ids["bottom"] = None
 
+    
+
     def draw_move(self, to_cell, undo=False):
         x1 = self.__x + self.__size // 2
         y1 = self.__y + self.__size // 2
@@ -157,12 +160,61 @@ class Cell:
             self._move_line_id = None
 
 class Maze:
-    def __init__(self, window, rows, cols, cell_size):
+    def __init__(self, window, rows, cols, cell_size, seed=None):
         self.__window = window
         self.__rows = rows
         self.__cols = cols
         self.__cell_size = cell_size
-        self.__cells = [[Cell(window, col * cell_size, row * cell_size, cell_size) for col in range(cols)] for row in range(rows)]
+        if seed is not None:
+            random.seed(seed)
+        self.__cells = [[Cell(window, col * cell_size, row * cell_size, cell_size, col, row) for col in range(cols)] for row in range(rows)]
+        self._break_entrance_and_exit()
+        self._break_walls_r(0, 0)
+        self._reset_cells_visited()
+
+    def _break_entrance_and_exit(self):
+        self.__cells[0][0].has_top_wall = False
+        self.__cells[0][0].draw()
+        self.__cells[self.__rows - 1][self.__cols - 1].has_bottom_wall = False
+        self.__cells[self.__rows - 1][self.__cols - 1].draw()
+
+    def _break_walls_r(self, i, j):
+        self.__cells[i][j].visited = True
+        while True:
+            to_visit = []
+            if j > 0 and not self.__cells[i][j - 1].visited:
+                to_visit.append((i, j - 1, "left"))
+            if j < self.__cols - 1 and not self.__cells[i][j + 1].visited:
+                to_visit.append((i, j + 1, "right"))
+            if i > 0 and not self.__cells[i - 1][j].visited:
+                to_visit.append((i - 1, j, "up"))
+            if i < self.__rows - 1 and not self.__cells[i + 1][j].visited:
+                to_visit.append((i + 1, j, "down"))
+
+            if not to_visit:
+                self.__cells[i][j].draw()
+                return
+
+            next_i, next_j, direction = to_visit[random.randrange(len(to_visit))]
+            if direction == "left":
+                self.__cells[i][j].has_left_wall = False
+                self.__cells[next_i][next_j].has_right_wall = False
+            elif direction == "right":
+                self.__cells[i][j].has_right_wall = False
+                self.__cells[next_i][next_j].has_left_wall = False
+            elif direction == "up":
+                self.__cells[i][j].has_top_wall = False
+                self.__cells[next_i][next_j].has_bottom_wall = False
+            elif direction == "down":
+                self.__cells[i][j].has_bottom_wall = False
+                self.__cells[next_i][next_j].has_top_wall = False
+
+            self._break_walls_r(next_i, next_j)
+
+    def _reset_cells_visited(self):
+        for row in self.__cells:
+            for cell in row:
+                cell.visited = False
 
     def draw(self):
         for row in self.__cells:
