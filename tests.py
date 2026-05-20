@@ -1,0 +1,61 @@
+
+import unittest
+
+from main import Maze
+from main import Cell
+from main import Point
+from main import Line
+from main import Window
+
+
+class Tests(unittest.TestCase):
+    def test_point_init(self):
+        p1 = Point(5, 10)
+        self.assertEqual(p1.x, 5)
+        self.assertEqual(p1.y, 10)
+
+    def test_line_init(self):
+        p1 = Point(0, 0)
+        p2 = Point(10, 10)
+        line = Line(p1, p2)
+        self.assertEqual(line.start, p1)
+        self.assertEqual(line.end, p2)
+
+    def test_cell_init(self):
+        window = Window(800, 600)
+        cell = Cell(window, 10, 20, 50)
+        # Accessing mangled names for verification
+        self.assertEqual(cell._Cell__x, 10)
+        self.assertEqual(cell._Cell__y, 20)
+        self.assertEqual(cell._Cell__size, 50)
+        self.assertTrue(cell.has_left_wall)
+        self.assertTrue(cell.has_right_wall)
+        self.assertTrue(cell.has_top_wall)
+        self.assertTrue(cell.has_bottom_wall)
+
+    def test_maze_create_cells(self):
+        window = Window(800, 600)
+        num_cols = 12
+        num_rows = 10
+        m1 = Maze(window, num_rows, num_cols, 10)
+        
+        # In the current implementation:
+        # self.__cells is a list of rows
+        # len(m1.__cells) == num_rows
+        # len(m1.__cells[0]) == num_cols
+        
+        self.assertEqual(
+            len(m1._Maze__cells),
+            num_rows,
+        )
+        self.assertEqual(
+            len(m1._Maze__cells[0]),
+            num_cols,
+        )
+        self.assertEqual(
+            m1._Maze__cell_size,
+            10,
+        )
+
+if __name__ == "__main__":
+    unittest.main()

@@ -9,6 +9,8 @@ class Window(Tk):
         self.canvas = Canvas(self, width=width, height=height, bg="white")
         self.canvas.pack(fill=BOTH, expand=True)
         self.running = False # Renamed from self.state for clarity
+        # Bind the close button (X) to our close method to ensure the loop terminates
+        self.protocol("WM_DELETE_WINDOW", self.close)
         # self.drawn_cells and self.drawn_moves are no longer needed
         # as cells will manage their own canvas items directly.
 
@@ -154,18 +156,24 @@ class Cell:
             self.__window.delete_item_on_canvas(self._move_line_id)
             self._move_line_id = None
 
+class Maze:
+    def __init__(self, window, rows, cols, cell_size):
+        self.__window = window
+        self.__rows = rows
+        self.__cols = cols
+        self.__cell_size = cell_size
+        self.__cells = [[Cell(window, col * cell_size, row * cell_size, cell_size) for col in range(cols)] for row in range(rows)]
+
+    def draw(self):
+        for row in self.__cells:
+            for cell in row:
+                cell.draw()
 
 if __name__ == "__main__":
     window = Window(800,600)
-    cell = Cell(window, 100, 100, 50)
-    cell2 = Cell(window, 200, 100, 50)
+    maze = Maze(window, 10, 10, 50)
 
     # Explicitly draw cells initially. They now manage their own canvas items.
-    cell.draw()
-    cell2.draw()
-
-    # Draw a move from cell to cell2. This line is now persistent.
-    cell.draw_move(cell2)
+    maze.draw()
 
     window.wait_for_close()
-    window.destroy()
