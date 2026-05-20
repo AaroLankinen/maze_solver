@@ -4,6 +4,11 @@ import random
 import time
 
 class Window(Tk):
+    """
+    Main application window class.
+    Manages the GUI elements including the control panel, animation speed,
+    and the drawing canvas.
+    """
     def __init__(self, width, height):
         super().__init__()
         self.title("Maze Solver")
@@ -24,6 +29,12 @@ class Window(Tk):
         self.col_entry = tk.Entry(self.control_frame, width=5)
         self.col_entry.insert(0, "10") # Default value
         self.col_entry.pack(side=tk.LEFT, padx=5)
+
+        # Animation speed slider
+        tk.Label(self.control_frame, text="Speed:").pack(side=tk.LEFT, padx=5)
+        self.speed_slider = tk.Scale(self.control_frame, from_=0, to=100, orient=tk.HORIZONTAL)
+        self.speed_slider.set(50) # Default speed
+        self.speed_slider.pack(side=tk.LEFT, padx=5)
 
         # Buttons
         self.generate_button = tk.Button(self.control_frame, text="Generate Maze", command=self._generate_maze_button_click)
@@ -47,16 +58,24 @@ class Window(Tk):
         self.cell_size = 50 # Fixed cell size for now
 
     def _update_canvas_size(self):
+        """Dynamically adjusts the canvas height based on the control_frame's actual height."""
         # Dynamically adjust canvas height based on control_frame's actual height
         self.update_idletasks() # Ensure widgets are rendered to get correct height
         control_frame_height = self.control_frame.winfo_height()
         self.canvas.config(height=self.winfo_height() - control_frame_height - 10)
+
+    def get_delay(self):
+        """Returns a delay in seconds based on the speed slider setting."""
+        speed = self.speed_slider.get()
+        # Scale 0-100 to 0.1s - 0.0s delay
+        return (100 - speed) / 1000.0
 
 
     def redraw(self):
         pass
 
     def wait_for_close(self):
+        """Main loop that keeps the window open until closed by the user."""
         self.running = True
         while self.running:
             try:
@@ -66,6 +85,7 @@ class Window(Tk):
                 break
 
     def close(self):
+        """Handles closing the window and stopping the main loop."""
         self.running = False
         self.destroy()    
 
@@ -84,6 +104,7 @@ class Window(Tk):
             self.canvas.delete(item_id)
 
     def _generate_maze_button_click(self):
+        """Handler for the 'Generate Maze' button click."""
         try:
             rows = int(self.row_entry.get())
             cols = int(self.col_entry.get())
@@ -111,6 +132,7 @@ class Window(Tk):
         self.update()
 
     def _solve_maze_button_click(self):
+        """Handler for the 'Solve Maze' button click."""
         if self.maze is None:
             self.message_label.config(text="Generate a maze first!", fg="red")
             return
@@ -132,11 +154,13 @@ class Window(Tk):
         self.update()
 
 class Point:
+    """Represents a point in 2D space."""
     def __init__(self, x, y):
         self.x = x
         self.y = y
 
 class Line:
+    """Represents a line between two points."""
     def __init__(self, start, end):
         self.start = start
         self.end = end
@@ -146,6 +170,11 @@ class Line:
         window_canvas.create_line(self.start.x, self.start.y, self.end.x, self.end.y)
 
 class Cell:
+    """
+    Represents a single cell in the maze grid.
+    Handles its own wall properties and knows how to draw itself and its
+    connections on the parent window's canvas.
+    """
     def __init__(self, window, x, y, size, col, row): # Added col, row
         self.has_left_wall = True
         self.has_right_wall = True
@@ -169,6 +198,7 @@ class Cell:
         self.visited = False
 
     def draw(self):
+        """Draws the active walls of the cell on the canvas."""
         x1 = self.__x
         y1 = self.__y
         x2 = self.__x + self.__size
@@ -218,6 +248,7 @@ class Cell:
     
 
     def draw_move(self, to_cell, undo=False):
+        """Draws a path line from this cell to another cell."""
         x1 = self.__x + self.__size // 2
         y1 = self.__y + self.__size // 2
         x2 = to_cell.__x + to_cell.__size // 2
@@ -242,6 +273,10 @@ class Cell:
 
 
 class Maze:
+    """
+    Represents the maze grid.
+    Responsible for generating the maze layout and finding a solution path.
+    """
     def __init__(self, window, cell_size, seed=None):
         self.__window = window
         self.__cell_size = cell_size
@@ -251,6 +286,7 @@ class Maze:
         self.__cols = 0
 
     def generate_maze(self, rows, cols):
+        """Generates a new random maze of the specified dimensions."""
         self.__rows = rows
         self.__cols = cols
         if self.__seed is not None:
@@ -270,6 +306,7 @@ class Maze:
         self._reset_cells_visited()
 
     def _break_entrance_and_exit(self):
+        """Removes the boundary walls for the start and end points of the maze."""
         self.__cells[0][0].has_top_wall = False
         self.__cells[0][0].draw()
         self.__window.update_idletasks()
@@ -283,6 +320,7 @@ class Maze:
         time.sleep(0.05)
 
     def _break_walls_r(self, i, j):
+        """Recursive backtracking algorithm for maze generation."""
         self.__cells[i][j].visited = True
         while True:
             to_visit = []
@@ -303,7 +341,7 @@ class Maze:
             )
             self.__window.update_idletasks()
             self.__window.update()
-            time.sleep(0.01) # Short delay for cell visit animation
+            time.sleep(self.__window.get_delay()) # Short delay for cell visit animation
 
             if not to_visit:
                 self.__cells[i][j].draw()
@@ -331,6 +369,7 @@ class Maze:
             self.__window.update()
 
     def _reset_cells_visited(self):
+        """Resets the visited status for all cells, preparing for the solving phase."""
         for row in self.__cells:
             for cell in row:
                 cell.visited = False
@@ -343,6 +382,7 @@ class Maze:
                 )
 
     def draw(self):
+        """Empty placeholder as cells draw themselves during generation."""
         # Initial drawing is handled by generate_maze now
         pass
     def solve_dfs(self):
@@ -386,7 +426,7 @@ class Maze:
                 try:
                     self.__window.update_idletasks()
                     self.__window.update()
-                    time.sleep(0.03) # Small delay for solving animation
+                    time.sleep(self.__window.get_delay()) # Small delay for solving animation
                 except tk.TclError:
                     return False
 
@@ -398,7 +438,7 @@ class Maze:
                 try:
                     self.__window.update_idletasks()
                     self.__window.update()
-                    time.sleep(0.01) # Small delay for backtracking animation
+                    time.sleep(self.__window.get_delay() / 3) # Small delay for backtracking animation
                 except tk.TclError:
                     return False
             return False

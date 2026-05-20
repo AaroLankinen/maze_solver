@@ -9,12 +9,15 @@ from main import Window
 
 
 class Tests(unittest.TestCase):
+    """Unit tests for Point, Line, Cell, and Maze classes."""
     def test_point_init(self):
+        """Tests that Point coordinates are initialized correctly."""
         p1 = Point(5, 10)
         self.assertEqual(p1.x, 5)
         self.assertEqual(p1.y, 10)
 
     def test_line_init(self):
+        """Tests that Line start and end points are initialized correctly."""
         p1 = Point(0, 0)
         p2 = Point(10, 10)
         line = Line(p1, p2)
@@ -22,6 +25,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(line.end, p2)
 
     def test_cell_init(self):
+        """Tests that Cell properties and default wall statuses are initialized correctly."""
         window = Window(800, 600)
         cell = Cell(window, 10, 20, 50, 0, 0)
         # Accessing mangled names for verification
@@ -34,10 +38,12 @@ class Tests(unittest.TestCase):
         self.assertTrue(cell.has_bottom_wall)
 
     def test_maze_create_cells(self):
+        """Tests that the Maze grid is created with the correct dimensions."""
         window = Window(800, 600)
         num_cols = 12
         num_rows = 10
-        m1 = Maze(window, num_rows, num_cols, 10)
+        m1 = Maze(window, 10)
+        m1.generate_maze(num_rows, num_cols)
         
         # In the current implementation:
         # self.__cells is a list of rows
@@ -58,18 +64,22 @@ class Tests(unittest.TestCase):
         )
 
     def test_maze_break_entrance_and_exit(self):
+        """Tests that the entrance and exit walls are correctly removed."""
         window = Window(800, 600)
         num_cols = 12
         num_rows = 10
-        m1 = Maze(window, num_rows, num_cols, 10)
+        m1 = Maze(window, 10)
+        m1.generate_maze(num_rows, num_cols)
         self.assertFalse(m1._Maze__cells[0][0].has_top_wall)
         self.assertFalse(m1._Maze__cells[num_rows - 1][num_cols - 1].has_bottom_wall)
 
     def test_maze_reset_cells_visited(self):
+        """Tests that the visited status of all cells is reset after generation."""
         window = Window(800, 600)
         num_cols = 12
         num_rows = 10
-        m1 = Maze(window, num_rows, num_cols, 10)
+        m1 = Maze(window, 10)
+        m1.generate_maze(num_rows, num_cols)
         for row in m1._Maze__cells:
             for cell in row:
                 self.assertFalse(
